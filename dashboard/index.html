@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Token Launch Radar — pre-token protocols ranked by implied value</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a class="skip" href="#board">Skip to the board</a>
+<header class="masthead">
+  <div>
+    <p class="kicker">Token Launch Radar · v1 · fitted, not guessed</p>
+    <h1>Which pre-token protocol is worth farming next?</h1>
+    <p class="lede">198 pre-token protocols ranked by implied value — a value curve fitted on the 96 priced protocols whose token is their own, times the odds a token launches at all. Every row carries a costed farm plan with a verdict. Snapshot frozen __AS_OF__.</p>
+  </div>
+  <div class="hero">
+    <p class="hero-label">Top of the board</p>
+    <p class="hero-name">__TOP1_NAME__</p>
+    <p class="hero-value">__TOP1_IMPLIED__ <span>implied</span></p>
+    <p class="hero-sub">fitted __TOP1_FITTED__ × __TOP1_ODDS__ launch odds</p>
+  </div>
+</header>
+
+<section class="strip" aria-label="Integrity strip">
+  <strong>Self-check:</strong>
+  <span>__BOARD_N__ board rows</span><span>·</span>
+  <span>__WATCHLIST_N__ / __WATCHLIST_N__ watchlist covered</span><span>·</span>
+  <span>__TOTAL_N__ protocols accounted for</span><span>·</span>
+  <span>__FARM_N__ FARM · __MARGINAL_N__ MARGINAL · __SKIP_N__ SKIP</span><span>·</span>
+  <span>model fitted on __MODEL_N__ priced peers</span>
+</section>
+
+<main>
+<section class="card" id="model">
+  <h2>The value model — fitted on priced peers</h2>
+  <p class="equation">log<sub>10</sub>(market cap) = __MODEL_INTERCEPT__ + __MODEL_SLOPE__ × log<sub>10</sub>(TVL)</p>
+  <p>Fitted on __MODEL_N__ priced protocols whose token is the protocol's own (exchanges, bridges and staked products excluded — their tokens price differently). In-sample R² __MODEL_R2__, geometric-mean miss x__MODEL_MISS__. Implied value = fitted value × launch odds. No protocol name is special-cased: the same curve scores every row.</p>
+  <h3>Validation — held out twice, then walk-forward</h3>
+  <table class="plain">
+    <thead><tr><th>Test</th><th class="num">Blind miss</th><th class="num">Median miss</th><th class="num">R²</th><th class="num">Starter miss</th></tr></thead>
+    <tbody>
+      <tr><td>Held-out A (half 0 trains, half 1 tests)</td><td class="num">x__HELD_A_MISS__</td><td class="num">x__HELD_A_MED__</td><td class="num">__HELD_A_R2__</td><td class="num">x__HELD_A_STARTER__</td></tr>
+      <tr><td>Held-out B (half 1 trains, half 0 tests)</td><td class="num">x__HELD_B_MISS__</td><td class="num">x__HELD_B_MED__</td><td class="num">__HELD_B_R2__</td><td class="num">x__HELD_B_STARTER__</td></tr>
+      <tr><td>Walk-forward (__WALK_N__)</td><td class="num">x__WALK_MISS__</td><td class="num">x__WALK_MED__</td><td class="num">__WALK_R2__</td><td class="num">x__WALK_STARTER__</td></tr>
+    </tbody>
+  </table>
+  <p class="note">Blind miss is the geometric-mean factor between predicted and actual market cap. The starter is the fixed TVL × 0.25 rule, scored on the same splits. The curve beats it on every split; in absolute terms it is a weak fit (R² __MODEL_R2__) — the market caps of priced protocols scatter widely around TVL, and this page says so rather than hiding it.</p>
+  <h3>Placebo controls — these must fail, and they do</h3>
+  <table class="plain">
+    <thead><tr><th>Control</th><th class="num">Miss</th><th class="num">R²</th><th>Verdict</th></tr></thead>
+    <tbody>
+__PLACEBO_ROWS__
+    </tbody>
+  </table>
+  <p class="note">A control that explained anything would mean the validation is vacuous. All three explain ~nothing (R² ≈ 0) while the fitted curve explains R² __MODEL_R2__.</p>
+  <h3>Terms tried and rejected</h3>
+  <ul class="tight">
+__REJECTED_ROWS__
+  </ul>
+  <h3>Token odds — from the peers' record</h3>
+  <p>Odds = the share of protocols in the same TVL × age cell that already have a token, shrunk toward the global rate of __ODDS_GLOBAL__ (10 protocols of smoothing). Held-out Brier score __ODDS_BRIER_A__ / __ODDS_BRIER_B__ against __ODDS_BRIER_GLOBAL__ for always guessing the global rate. The P10–P90 range on each row comes from the two half-fits.</p>
+</section>
+
+<section class="card" id="board">
+  <h2>The board — __BOARD_N__ rows</h2>
+  <div class="controls">
+    <label>Search <input id="q" type="search" placeholder="name or slug" autocomplete="off"></label>
+    <label>Category <select id="cat"><option value="">All categories</option></select></label>
+    <label>Verdict <select id="verdict"><option value="">All verdicts</option><option>FARM</option><option>MARGINAL</option><option>SKIP</option></select></label>
+    <label class="check"><input id="watch" type="checkbox"> Watchlist only</label>
+    <label>Sort <select id="sort"><option value="implied">Implied value ↓</option><option value="net">Net value ↓</option><option value="netph">Net per hour ↓</option><option value="tvl">TVL ↓</option><option value="odds">Launch odds ↓</option></select></label>
+  </div>
+  <p class="count" id="count"></p>
+  <div class="tablewrap">
+  <table class="board">
+    <thead><tr>
+      <th data-sort="rank">#</th><th data-sort="name">Protocol</th><th data-sort="category">Category</th><th data-sort="tvl">TVL</th><th data-sort="change">7d</th><th data-sort="fitted">Fitted value</th><th data-sort="odds">Odds</th><th data-sort="implied">Implied</th><th data-sort="net">Net</th><th data-sort="verdict">Verdict</th>
+    </tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  </div>
+  <p class="note">Click a row for its farm plan. Implied = fitted value × launch odds. Net = expected airdrop per farmer minus the plan's cost; FARM means net above $0 and at least $5 per hour, MARGINAL means net above $0 but slower, SKIP means the plan costs more than it is expected to return.</p>
+</section>
+
+<section class="card" id="detail">
+  <h2>Protocol detail</h2>
+  <div id="detailBody"><p class="note">Select a row above. The first row is shown by default.</p></div>
+  <div class="sandbox">
+    <h3>Model sandbox — re-run this protocol's verdict</h3>
+    <div class="sliders">
+      <label>Deposit <span id="depVal">$250</span><input id="dep" type="range" min="50" max="1000" step="50" value="250"></label>
+      <label>Airdrop share <span id="shareVal">5.0%</span><input id="share" type="range" min="1" max="10" step="0.5" value="5"></label>
+      <label>Hold <span id="holdVal">30 days</span><input id="hold" type="range" min="7" max="90" step="1" value="30"></label>
+    </div>
+    <p id="sandboxOut" class="note"></p>
+  </div>
+</section>
+
+<section class="card" id="lanes">
+  <h2>All __TOTAL_N__ protocols, accounted for</h2>
+  <table class="plain">
+    <thead><tr><th>Lane</th><th class="num">Count</th><th>Why it sits here</th></tr></thead>
+    <tbody>
+__LANE_ROWS__
+    </tbody>
+  </table>
+  <p class="note">__PRICED_N__ priced protocols and __TOKEN_NOMCAP_N__ token-recorded protocols with no market cap are set aside, not ranked: their token already exists. __EXCLUDED_N__ pre-token protocols are set aside by the snapshot's own watchlist rule — exchanges, bridges, staked and wrapped products and versioned pools are not launches of their own. Polymarket, pump.fun, Hyperliquid and Monad do not appear as standalone pre-token rows in this snapshot at all: Hyperliquid's sub-protocols already record HYPE, and only Polymarket International ($320M TVL) is listed.</p>
+</section>
+
+<section class="card" id="live">
+  <h2>Set aside — the priced 24</h2>
+  <p>The largest tokens that already trade, at the market's own values. They are the fit's teachers, not the board's rows.</p>
+  <div class="tablewrap">
+  <table class="plain">
+    <thead><tr><th>Protocol</th><th>Category</th><th class="num">TVL</th><th class="num">Market cap</th><th class="num">7d</th></tr></thead>
+    <tbody id="liveRows"></tbody>
+  </table>
+  </div>
+</section>
+
+<section class="card" id="method">
+  <h2>Method, assumptions, and what this radar cannot do</h2>
+  <ul>
+    <li><strong>Value.</strong> log<sub>10</sub>(market cap) = __MODEL_INTERCEPT__ + __MODEL_SLOPE__ × log<sub>10</sub>(TVL), fitted on __MODEL_N__ priced peers. Applied to pre-token TVL, then multiplied by launch odds.</li>
+    <li><strong>Odds.</strong> TVL × age cell token rates, shrunk to the __ODDS_GLOBAL__ global rate; P10–P90 from the two half-fits.</li>
+    <li><strong>Farm economics.</strong> Airdrop pool assumed 5% of fitted value, split across TVL ÷ $5,000 estimated farmers (floored at 100, capped at 50,000). Cost = gas on the protocol's first listed chain (10 transactions) + $1 bridge fee + 0.3% swap fees on capital + 3% annual opportunity cost over the hold. Capital $50–$500 by TVL tier; hold 30–60 days by age.</li>
+    <li><strong>Verdicts.</strong> FARM: net &gt; $0 and ≥ $5/hour. MARGINAL: net &gt; $0. SKIP: net ≤ $0. A top-ranked protocol can be SKIP — the biggest implied value is not the best farm when its chain's gas costs more than the expected airdrop.</li>
+    <li><strong>Limits.</strong> The fit is weak (R² __MODEL_R2__): TVL alone explains little of market cap. The snapshot is frozen at __AS_OF__; nothing here knows about launches, points programs or tokenomics announced after that date. Treat every verdict as a starting point, not a promise.</li>
+  </ul>
+</section>
+</main>
+<footer><p>Token Launch Radar v1 · built from the frozen snapshot of __AS_OF__ · __BOARD_N__ rows · __TOTAL_N__ protocols accounted for</p></footer>
+<script src="../data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
