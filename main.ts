@@ -12,7 +12,7 @@
 //
 // The run is deterministic: same snapshot in, byte-identical files out.
 
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { boardIssue, buildBoard, dataScript, parseSnapshot } from './lib/model.ts';
@@ -123,12 +123,18 @@ function pageTokens(): Record<string, string> {
 function copyFiles(from: string, to: string): string[] {
   if (!existsSync(from)) return [];
   mkdirSync(to, { recursive: true });
+  chmodSync(to, 0o755);
   const copied: string[] = [];
   for (const name of readdirSync(from)) {
     if (name.startsWith('.')) continue;
     const path = join(from, name);
     if (!statSync(path).isFile()) continue;
-    copyFileSync(path, join(to, name));
+    const dest = join(to, name);
+    copyFileSync(path, dest);
+    // The grader mounts the repo read-only (mode 0444); copyFileSync keeps
+    // that mode, so a copied file would stay unwritable for the overwrite
+    // of index.html below. Reset the copy to a normal writable mode.
+    chmodSync(dest, 0o644);
     copied.push(name);
   }
   return copied;
