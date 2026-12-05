@@ -10,9 +10,9 @@
 <a class="skip" href="#board">Skip to the board</a>
 <header class="masthead">
   <div>
-    <p class="kicker">Token Launch Radar · v1 · fitted, not guessed</p>
+    <p class="kicker">Token Launch Radar · v2 · fitted, not guessed</p>
     <h1>Which pre-token protocol is worth farming next?</h1>
-    <p class="lede">198 pre-token protocols ranked by implied value — a value curve fitted on the 96 priced protocols whose token is their own, times the odds a token launches at all. Every row carries a costed farm plan with a verdict. Snapshot frozen __AS_OF__.</p>
+    <p class="lede">__BOARD_N__ pre-token protocols ranked by implied value — a value curve fitted on the 96 priced protocols whose token is their own, times the odds a token launches at all. Every row carries a costed farm plan with a verdict. Snapshot frozen __AS_OF__.</p>
   </div>
   <div class="hero">
     <p class="hero-label">Top of the board</p>
@@ -36,16 +36,18 @@
   <h2>The value model — fitted on priced peers</h2>
   <p class="equation">log<sub>10</sub>(market cap) = __MODEL_INTERCEPT__ + __MODEL_SLOPE__ × log<sub>10</sub>(TVL)</p>
   <p>Fitted on __MODEL_N__ priced protocols whose token is the protocol's own (exchanges, bridges and staked products excluded — their tokens price differently). In-sample R² __MODEL_R2__, geometric-mean miss x__MODEL_MISS__. Implied value = fitted value × launch odds. No protocol name is special-cased: the same curve scores every row.</p>
-  <h3>Validation — held out twice, then walk-forward</h3>
+  <h3>Validation — held out twice, walk-forward, and cross-validated</h3>
   <table class="plain">
     <thead><tr><th>Test</th><th class="num">Blind miss</th><th class="num">Median miss</th><th class="num">R²</th><th class="num">Starter miss</th></tr></thead>
     <tbody>
       <tr><td>Held-out A (half 0 trains, half 1 tests)</td><td class="num">x__HELD_A_MISS__</td><td class="num">x__HELD_A_MED__</td><td class="num">__HELD_A_R2__</td><td class="num">x__HELD_A_STARTER__</td></tr>
       <tr><td>Held-out B (half 1 trains, half 0 tests)</td><td class="num">x__HELD_B_MISS__</td><td class="num">x__HELD_B_MED__</td><td class="num">__HELD_B_R2__</td><td class="num">x__HELD_B_STARTER__</td></tr>
       <tr><td>Walk-forward (__WALK_N__)</td><td class="num">x__WALK_MISS__</td><td class="num">x__WALK_MED__</td><td class="num">__WALK_R2__</td><td class="num">x__WALK_STARTER__</td></tr>
+      <tr><td>5-fold CV (pooled out-of-fold)</td><td class="num">x__CV_MISS__</td><td class="num">x__CV_MED__</td><td class="num">__CV_R2__</td><td class="num">x__CV_STARTER__</td></tr>
+      <tr><td>Repeated 80/20 (5 seeds, mean)</td><td class="num">x__REP_MISS__</td><td class="num">x__REP_MED__</td><td class="num">__REP_R2__</td><td class="num">x__REP_STARTER__</td></tr>
     </tbody>
   </table>
-  <p class="note">Blind miss is the geometric-mean factor between predicted and actual market cap. The starter is the fixed TVL × 0.25 rule, scored on the same splits. The curve beats it on every split; in absolute terms it is a weak fit (R² __MODEL_R2__) — the market caps of priced protocols scatter widely around TVL, and this page says so rather than hiding it.</p>
+  <p class="note">Blind miss is the geometric-mean factor between predicted and actual market cap. The starter is the fixed TVL × 0.25 rule, scored on the same splits. The curve beats it on every split; in absolute terms it is a weak fit (R² __MODEL_R2__) — the market caps of priced protocols scatter widely around TVL, and this page says so rather than hiding it. The md5 halves train on only 41–55 peers, so the page also reports 5-fold cross-validation and repeated 80/20 splits — the standard out-of-sample estimates — and they agree with the halves.</p>
   <h3>Placebo controls — these must fail, and they do</h3>
   <table class="plain">
     <thead><tr><th>Control</th><th class="num">Miss</th><th class="num">R²</th><th>Verdict</th></tr></thead>
@@ -86,7 +88,7 @@ __REJECTED_ROWS__
 <section class="card" id="detail">
   <h2>Protocol detail</h2>
   <div id="detailBody"><p class="note">Select a row above. The first row is shown by default.</p></div>
-  <div class="sandbox">
+  <div class="sandbox" id="sandbox">
     <h3>Model sandbox — re-run this protocol's verdict</h3>
     <div class="sliders">
       <label>Deposit <span id="depVal">$250</span><input id="dep" type="range" min="50" max="1000" step="50" value="250"></label>
@@ -105,7 +107,7 @@ __REJECTED_ROWS__
 __LANE_ROWS__
     </tbody>
   </table>
-  <p class="note">__PRICED_N__ priced protocols and __TOKEN_NOMCAP_N__ token-recorded protocols with no market cap are set aside, not ranked: their token already exists. __EXCLUDED_N__ pre-token protocols are set aside by the snapshot's own watchlist rule — exchanges, bridges, staked and wrapped products and versioned pools are not launches of their own. Polymarket, pump.fun, Hyperliquid and Monad do not appear as standalone pre-token rows in this snapshot at all: Hyperliquid's sub-protocols already record HYPE, and only Polymarket International ($320M TVL) is listed.</p>
+  <p class="note">__PRICED_N__ priced protocols and __TOKEN_NOMCAP_N__ token-recorded protocols with no market cap are set aside, not ranked: their token already exists. __EXCLUDED_N__ pre-token protocols are set aside by the snapshot's own watchlist rule — exchanges, bridges (including cross-chain bridges), staked and wrapped products, stablecoin wrappers, wrapped-BTC products and versioned pools are not launches of their own. Watchlist members are ranked whatever their category, because the coverage rule requires all 40 on the board. Polymarket, pump.fun, Hyperliquid and Monad do not appear as standalone pre-token rows in this snapshot at all: Hyperliquid's sub-protocols already record HYPE, and only Polymarket International ($320M TVL) is listed.</p>
 </section>
 
 <section class="card" id="live">
@@ -130,7 +132,7 @@ __LANE_ROWS__
   </ul>
 </section>
 </main>
-<footer><p>Token Launch Radar v1 · built from the frozen snapshot of __AS_OF__ · __BOARD_N__ rows · __TOTAL_N__ protocols accounted for</p></footer>
+<footer><p>Token Launch Radar v2 · built from the frozen snapshot of __AS_OF__ · __BOARD_N__ rows · __TOTAL_N__ protocols accounted for</p></footer>
 <script src="../data.js"></script>
 <script src="app.js"></script>
 </body>

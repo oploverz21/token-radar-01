@@ -111,6 +111,10 @@ th { font: 700 12px var(--mono); letter-spacing: .06em; text-transform: uppercas
 }
 .steps .meta { display: block; margin-top: 3px; font: 700 12px var(--mono); color: var(--teal); }
 .sandbox { border-top: 1px dashed var(--line); margin-top: 18px; padding-top: 6px; }
+.waterfall { margin: 14px 0 4px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.waterfall > div { display: flex; justify-content: space-between; gap: 12px; padding: 6px 12px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.waterfall > div:last-child { border-bottom: 0; }
+.waterfall .wf-net { font-weight: 700; background: var(--teal-soft); }
 .sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
 .sliders label { font: 700 12px var(--mono); letter-spacing: .05em; text-transform: uppercase; color: var(--ink-soft); }
 .sliders label span { color: var(--ink); float: right; }

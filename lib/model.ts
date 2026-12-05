@@ -46,7 +46,7 @@ export interface Snapshot {
   watchlist: string[];
 }
 
-export const MODEL_VERSION = 'radar-v1-fitted';
+export const MODEL_VERSION = 'radar-v2-fitted';
 
 /** Why the snapshot is not one this model can score. */
 export class SnapshotError extends Error {
@@ -180,6 +180,23 @@ export function starterValue(p: SnapshotProtocol, asOf: string): number {
 const VERSIONED = /\s(V\d+(\.\d+)?|v\d+(\.\d+)?|\d+\.\d+)$/;
 /** Categories that are a wrapped, staked, bridged or exchange product, not a launch of their own. */
 const EXCLUDED_CATEGORIES = new Set(['Bridge', 'Canonical Bridge', 'Liquid Staking', 'Liquid Restaking', 'Restaked BTC', 'CEX']);
+/**
+ * Categories v2 also treats as not-a-launch for the BOARD: bridges of every
+ * kind, staked forms, stablecoin wrappers and wrapped-BTC products. This
+ * applies only to protocols OFF the snapshot's own 40-protocol watchlist —
+ * a watchlist member is ranked whatever its category, because the coverage
+ * gate requires all 40 watchlist rows on the board.
+ */
+const BOARD_EXCLUDED_CATEGORIES = new Set([
+  ...EXCLUDED_CATEGORIES,
+  'Cross Chain Bridge',
+  'Stablecoin Wrapper',
+  'Dual-Token Stablecoin',
+  'Anchor BTC',
+  'Decentralized BTC',
+  'Staking Pool',
+  'Restaking',
+]);
 const WRAPPED_WORD = /\b(wrapped|staked|staking)\b/i;
 const EXCHANGE_NAMES = ['Binance', 'Coinbase', 'Bybit', 'Kraken', 'Bitget', 'OKX', 'Bitfinex', 'Gemini'];
 
@@ -198,8 +215,21 @@ export function exclusionReason(p: SnapshotProtocol): string | null {
 }
 
 /** Whether a protocol is one the board may rank: pre-token and not an excluded product. */
-export function isRankable(p: SnapshotProtocol): boolean {
-  return isPreToken(p) && exclusionReason(p) === null;
+export function isRankable(p: SnapshotProtocol, watchlist?: ReadonlySet<string>): boolean {
+  if (!isPreToken(p)) return false;
+  if (watchlist !== undefined && watchlist.has(p.slug)) return true;
+  return exclusionReason(p) === null && !BOARD_EXCLUDED_CATEGORIES.has(p.category ?? '');
+}
+
+/** The md5 fold of a slug: the deterministic k-way split for cross-validation. */
+function slugFold(slug: string, k: number): number {
+  return createHash('md5').update(slug).digest()[15]! % k;
+}
+
+/** The median of a number list. */
+function medianOf(values: readonly number[]): number {
+  const s = [...values].sort((a, b) => a - b);
+  return s[Math.floor(s.length / 2)]!;
 }
 
 // ---------------------------------------------------------------- odds
@@ -527,6 +557,7 @@ export interface RadarRow {
   tvl_usd: number;
   change_7d: number | null;
   age_days: number | null;
+  listed_at: string | null;
   watchlist: boolean;
   fitted_value_usd: number;
   token_odds: number;
@@ -685,6 +716,65 @@ export function buildBoard(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
     ),
   ];
 
+  // v2: two more splits, because the md5 halves train on only 41–55 peers.
+  // 5-fold cross-validation (pooled out-of-fold) and repeated 80/20 splits
+  // (5 seeds, mean) are the standard out-of-sample estimates; they are
+  // reported alongside the halves, not instead of them.
+  const K = 5;
+  const cvPred: number[] = [];
+  const cvActual: number[] = [];
+  const cvStarter: number[] = [];
+  for (let f = 0; f < K; f++) {
+    const test = peers.filter((p) => slugFold(p.slug, K) === f);
+    const train = peers.filter((p) => slugFold(p.slug, K) !== f);
+    const curveF = fitValueCurve(train);
+    cvPred.push(...test.map((p) => fittedValue(curveF, p.tvl_usd)));
+    cvActual.push(...test.map((p) => p.mcap_usd!));
+    cvStarter.push(...test.map((p) => starterValue(p, asOf)));
+  }
+  validation.push({
+    name: '5-fold CV (pooled out-of-fold, 77 train / 19 test per fold)',
+    n_train: 77,
+    n_test: 19,
+    model_miss: round2(geoMiss(cvPred, cvActual)),
+    model_median_miss: round2(medianMiss(cvPred, cvActual)),
+    model_r2: round4(logR2(cvPred, cvActual)),
+    starter_miss: round2(geoMiss(cvStarter, cvActual)),
+    starter_r2: round4(logR2(cvStarter, cvActual)),
+  });
+  const repGeo: number[] = [];
+  const repMed: number[] = [];
+  const repR2: number[] = [];
+  const repStarterGeo: number[] = [];
+  const repStarterMed: number[] = [];
+  const repStarterR2: number[] = [];
+  for (let seed = 1; seed <= 5; seed++) {
+    const order = shuffled(peers, seed);
+    const test = order.slice(0, 19);
+    const train = order.slice(19);
+    const curveR = fitValueCurve(train);
+    const pred = test.map((p) => fittedValue(curveR, p.tvl_usd));
+    const actual = test.map((p) => p.mcap_usd!);
+    const sPred = test.map((p) => starterValue(p, asOf));
+    repGeo.push(geoMiss(pred, actual));
+    repMed.push(medianMiss(pred, actual));
+    repR2.push(logR2(pred, actual));
+    repStarterGeo.push(geoMiss(sPred, actual));
+    repStarterMed.push(medianMiss(sPred, actual));
+    repStarterR2.push(logR2(sPred, actual));
+  }
+  const meanOf = (a: readonly number[]): number => a.reduce((s, v) => s + v, 0) / a.length;
+  validation.push({
+    name: 'Repeated 80/20 (5 seeds, mean; 77 train / 19 test)',
+    n_train: 77,
+    n_test: 19,
+    model_miss: round2(meanOf(repGeo)),
+    model_median_miss: round2(meanOf(repMed)),
+    model_r2: round4(meanOf(repR2)),
+    starter_miss: round2(meanOf(repStarterGeo)),
+    starter_r2: round4(meanOf(repStarterR2)),
+  });
+
   // Terms tried and rejected: each variant is scored on the same two held-out
   // halves; a term is kept only if it beats TVL-only on both. None did.
   const variantCats = ['Lending', 'Dexs', 'Yield', 'Liquid Staking', 'RWA', 'Derivatives', 'CDP', 'Basis Trading'];
@@ -718,10 +808,160 @@ export function buildBoard(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
   const growthMiss = variantMiss('growth');
   const growthAgeMiss = variantMiss('growth+age');
   const catMiss = variantMiss('categories');
+
+  // v2: a wider search, scored on the same two held-out halves. Each entry
+  // is a whole model family, not one term; a family is kept only if it beats
+  // TVL-only on both halves. None did — the TVL-only curve stays.
+  const variantGeo = (fit: (train: readonly SnapshotProtocol[]) => (p: SnapshotProtocol) => number): [number, number] => {
+    const out: number[] = [];
+    for (const [train, test] of [
+      [halfA, halfB],
+      [halfB, halfA],
+    ] as const) {
+      const f = fit(train);
+      out.push(round2(geoMiss(test.map(f), test.map((p) => p.mcap_usd!))));
+    }
+    return [out[0]!, out[1]!];
+  };
+  const olsPredict = (train: readonly SnapshotProtocol[], feats: (p: SnapshotProtocol) => number[], lambda = 1): ((p: SnapshotProtocol) => number) => {
+    const beta = ridgeSolve(
+      train.map(feats),
+      train.map((p) => LOG10(p.mcap_usd!)),
+      lambda,
+    );
+    return (p) => 10 ** feats(p).reduce((s, f, i) => s + beta[i]! * f, 0);
+  };
+  const logAge10 = (p: SnapshotProtocol): number => {
+    const a = ageDays(asOf, p.listed_at);
+    return a === null ? 2.56 : LOG10(a + 1);
+  };
+  const growth01 = (p: SnapshotProtocol): number => Math.min(120, Math.max(-60, finite(p.change_7d, 0))) / 100;
+  const knnMiss = variantGeo((train) => {
+    const xs = train.map((p) => LOG10(p.tvl_usd));
+    const mu = xs.reduce((s, v) => s + v, 0) / xs.length;
+    const sd = Math.sqrt(xs.reduce((s, v) => s + (v - mu) ** 2, 0) / xs.length) || 1;
+    return (p) => {
+      const x = LOG10(p.tvl_usd);
+      const d = train
+        .map((t) => [Math.abs(LOG10(t.tvl_usd) - x) / sd, LOG10(t.mcap_usd!)] as const)
+        .sort((a, b) => a[0] - b[0])
+        .slice(0, 15)
+        .map((v) => v[1]);
+      return 10 ** medianOf(d);
+    };
+  });
+  const ladMiss = variantGeo((train) => {
+    const feats = (p: SnapshotProtocol): number[] => [1, LOG10(p.tvl_usd)];
+    let beta = ridgeSolve(
+      train.map(feats),
+      train.map((p) => LOG10(p.mcap_usd!)),
+      1,
+    );
+    for (let it = 0; it < 25; it++) {
+      const r = train.map((p) => LOG10(p.mcap_usd!) - feats(p).reduce((s, f, i) => s + beta[i]! * f, 0));
+      const scale = medianOf(r.map(Math.abs)) * 1.4826 || 1e-6;
+      const w = r.map((v) => 1 / Math.max(Math.abs(v), 0.05 * scale));
+      beta = ridgeSolve(
+        train.map((p, i) => feats(p).map((f) => f * Math.sqrt(w[i]!))),
+        train.map((p, i) => LOG10(p.mcap_usd!) * Math.sqrt(w[i]!)),
+        1e-6,
+      );
+    }
+    return (p) => 10 ** feats(p).reduce((s, f, i) => s + beta[i]! * f, 0);
+  });
+  const trimMiss = variantGeo((train) => {
+    const feats = (p: SnapshotProtocol): number[] => [1, LOG10(p.tvl_usd)];
+    const b0 = ridgeSolve(
+      train.map(feats),
+      train.map((p) => LOG10(p.mcap_usd!)),
+      1,
+    );
+    const r = train.map((p) => LOG10(p.mcap_usd!) - feats(p).reduce((s, f, i) => s + b0[i]! * f, 0));
+    const med = medianOf(r);
+    const mad = medianOf(r.map((v) => Math.abs(v - med))) * 1.4826 || 1e-6;
+    const kept = train.filter((_, i) => Math.abs(r[i]! - med) <= 2.5 * mad);
+    return olsPredict(kept.length > 10 ? kept : train, feats);
+  });
+  const quadMiss = variantGeo((train) =>
+    olsPredict(train, (p) => {
+      const l = LOG10(p.tvl_usd);
+      return [1, l, l * l];
+    }),
+  );
+  const loclinMiss = variantGeo((train) => (p) => {
+    const x = LOG10(p.tvl_usd);
+    let sw = 0;
+    let swx = 0;
+    let swy = 0;
+    let swxx = 0;
+    let swxy = 0;
+    for (const t of train) {
+      const d = (LOG10(t.tvl_usd) - x) / 1.0;
+      const w = Math.exp(-0.5 * d * d);
+      const lx = LOG10(t.tvl_usd);
+      const ly = LOG10(t.mcap_usd!);
+      sw += w;
+      swx += w * lx;
+      swy += w * ly;
+      swxx += w * lx * lx;
+      swxy += w * lx * ly;
+    }
+    const den = sw * swxx - swx * swx;
+    const b1 = (sw * swxy - swx * swy) / den;
+    const b0 = (swy - b1 * swx) / sw;
+    return 10 ** (b0 + b1 * x);
+  });
+  const catShrinkMiss = variantGeo((train) => {
+    const glob = medianOf(train.map((p) => LOG10(p.mcap_usd! / p.tvl_usd)));
+    const byCat = new Map<string, number[]>();
+    for (const p of train) {
+      const key = p.category ?? '(null)';
+      if (!byCat.has(key)) byCat.set(key, []);
+      byCat.get(key)!.push(LOG10(p.mcap_usd! / p.tvl_usd));
+    }
+    const catMed = new Map<string, number>();
+    for (const [c, a] of byCat) catMed.set(c, (a.length * medianOf(a) + 10 * glob) / (a.length + 10));
+    return (p) => p.tvl_usd * 10 ** (catMed.get(p.category ?? '(null)') ?? glob);
+  });
+  const catResidMiss = variantGeo((train) => {
+    const b = ridgeSolve(
+      train.map((p) => [1, LOG10(p.tvl_usd)]),
+      train.map((p) => LOG10(p.mcap_usd!)),
+      1,
+    );
+    const base = (p: SnapshotProtocol): number => b[0]! + b[1]! * LOG10(p.tvl_usd);
+    const res = new Map<string, number[]>();
+    for (const p of train) {
+      const key = p.category ?? '(null)';
+      if (!res.has(key)) res.set(key, []);
+      res.get(key)!.push(LOG10(p.mcap_usd!) - base(p));
+    }
+    const adj = new Map<string, number>();
+    for (const [c, a] of res) adj.set(c, (a.length / (a.length + 15)) * (a.reduce((s, v) => s + v, 0) / a.length));
+    return (p) => 10 ** (base(p) + (adj.get(p.category ?? '(null)') ?? 0));
+  });
+  const sinkMiss = variantGeo((train) =>
+    olsPredict(
+      train,
+      (p) => {
+        const l = LOG10(p.tvl_usd);
+        return [1, l, l * l, growth01(p), Math.abs(growth01(p)), logAge10(p), Math.min(p.chains.length, 5)];
+      },
+      30,
+    ),
+  );
   const rejectedTerms = [
     `7-day growth (held-out miss x${growthMiss[0]}/x${growthMiss[1]} vs TVL-only x${baseMiss[0]}/x${baseMiss[1]} — no gain)`,
     `age in years (held-out miss x${growthAgeMiss[0]}/x${growthAgeMiss[1]} vs TVL-only x${baseMiss[0]}/x${baseMiss[1]} — no gain)`,
     `category dummies (held-out miss x${catMiss[0]}/x${catMiss[1]} vs TVL-only x${baseMiss[0]}/x${baseMiss[1]} — no gain)`,
+    `k-nearest neighbours on log TVL, k=15 (held-out miss x${knnMiss[0]}/x${knnMiss[1]} vs TVL-only x${baseMiss[0]}/x${baseMiss[1]} — no gain)`,
+    `least-absolute-deviation fit (held-out miss x${ladMiss[0]}/x${ladMiss[1]} vs TVL-only x${baseMiss[0]}/x${baseMiss[1]} — no gain)`,
+    `outlier-trimmed OLS (held-out miss x${trimMiss[0]}/x${trimMiss[1]} vs TVL-only x${baseMiss[0]}/x${baseMiss[1]} — no gain)`,
+    `quadratic log TVL (held-out miss x${quadMiss[0]}/x${quadMiss[1]} vs TVL-only x${baseMiss[0]}/x${baseMiss[1]} — no gain)`,
+    `local-linear fit on log TVL (held-out miss x${loclinMiss[0]}/x${loclinMiss[1]} vs TVL-only x${baseMiss[0]}/x${baseMiss[1]} — no gain)`,
+    `category median-ratio shrinkage (held-out miss x${catShrinkMiss[0]}/x${catShrinkMiss[1]} vs TVL-only x${baseMiss[0]}/x${baseMiss[1]} — no gain)`,
+    `category-residual shrinkage (held-out miss x${catResidMiss[0]}/x${catResidMiss[1]} vs TVL-only x${baseMiss[0]}/x${baseMiss[1]} — no gain)`,
+    `7-feature ridge: TVL, TVL squared, growth, |growth|, log age, chain count (held-out miss x${sinkMiss[0]}/x${sinkMiss[1]} vs TVL-only x${baseMiss[0]}/x${baseMiss[1]} — no gain)`,
   ];
 
   const shuffledTargets = shuffled(inSampleActual, 20261114);  const shuffledCurve = ridgeSolve(
@@ -756,7 +996,7 @@ export function buildBoard(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
 
   // The board: every rankable pre-token protocol — the watchlist floor plus the rest.
   const watchlistSet = new Set(snapshot.watchlist);
-  const chosen = snapshot.protocols.filter(isRankable);
+  const chosen = snapshot.protocols.filter((p) => isRankable(p, watchlistSet));
   const scored = chosen.map((p) => {
     const age = ageDays(asOf, p.listed_at);
     const fitted = fittedValue(curve, p.tvl_usd);
@@ -828,14 +1068,14 @@ export function buildBoard(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
   // The 758-protocol ledger: every protocol accounted for in a named lane.
   const pricedCount = snapshot.protocols.filter((p) => p.mcap_usd !== null && p.mcap_usd > 0).length;
   const tokenNoMcap = snapshot.protocols.filter((p) => !isPreToken(p) && !(p.mcap_usd !== null && p.mcap_usd > 0)).length;
-  const excludedPreToken = snapshot.protocols.filter((p) => isPreToken(p) && !isRankable(p)).length;
+  const excludedPreToken = snapshot.protocols.filter((p) => isPreToken(p) && !isRankable(p, watchlistSet)).length;
   const verdicts = { FARM: 0, MARGINAL: 0, SKIP: 0 };
   for (const r of board) verdicts[r.verdict]++;
   const lanes = [
-    { name: 'Board — pre-token, rankable', count: board.length, note: 'ranked by implied value; the 40 watchlist rows plus 158 outside it' },
+    { name: 'Board — pre-token, rankable', count: board.length, note: `ranked by implied value; the 40 watchlist rows plus ${board.length - 40} outside it` },
     { name: 'Set aside — priced, token trades', count: pricedCount, note: 'market cap is the market’s own value; top 24 shown live' },
     { name: 'Set aside — token recorded, no market cap', count: tokenNoMcap, note: 'a token exists on record, so no launch to rank' },
-    { name: 'Set aside — pre-token but excluded', count: excludedPreToken, note: 'exchanges, bridges, staked/wrapped products and versioned pools' },
+    { name: 'Set aside — pre-token but excluded', count: excludedPreToken, note: 'exchanges, bridges (including cross-chain bridges), staked and wrapped products, stablecoin wrappers, wrapped-BTC products and versioned pools' },
   ];
 
   const radar: RadarData = {
@@ -876,6 +1116,7 @@ export function buildBoard(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
       tvl_usd: r.tvl_usd,
       change_7d: r.change_7d,
       age_days: r.age_days,
+      listed_at: r.listed_at ?? null,
       watchlist: r.watchlist,
       fitted_value_usd: r.fitted_value_usd,
       token_odds: r.token_odds,

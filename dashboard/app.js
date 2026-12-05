@@ -94,6 +94,20 @@
     var steps = r.farm_steps.map(function (s) {
       return '<li>' + esc(s.text) + '</li>';
     }).join('');
+    var hold = r.age_days === null ? 45 : r.age_days < 180 ? 60 : r.age_days < 365 ? 45 : 30;
+    var gas = r.gas_cost_usd;
+    var fees = 0.003 * r.capital_usd * (r.farm_steps.length === 9 ? 2 : 1);
+    var opp = (r.capital_usd * 0.03 * hold) / 365;
+    var wf = '<h3>Net waterfall — where the expected value goes</h3>' +
+      '<div class="waterfall">' +
+      '<div><span>Expected gross</span><span class="num">+' + money(r.expected_gross_usd) + '</span></div>' +
+      '<div><span>Gas (' + r.farm_tx + ' transactions)</span><span class="num">−' + money(gas) + '</span></div>' +
+      '<div><span>Bridge fee</span><span class="num">−$1</span></div>' +
+      '<div><span>Swap fees</span><span class="num">−' + money(fees) + '</span></div>' +
+      '<div><span>Opportunity cost (' + hold + ' days)</span><span class="num">−' + money(opp) + '</span></div>' +
+      '<div class="wf-net"><span>Net value</span><span class="num">' + money(r.net_value_usd) + '</span></div>' +
+      '</div>' +
+      '<p class="note">Costs are the base plan’s: gas on the protocol’s first listed chain, the $1 bridge fee, 0.3% swap fees on the fee-bearing steps, and 3% annual opportunity cost on the deposit over the hold. The sandbox below re-runs this waterfall with your own deposit, pool share and hold.</p>';
     $('detailBody').innerHTML =
       '<div class="detail-head"><h3>#' + r.rank + ' ' + esc(r.name) + '</h3>' + pill(r.verdict) +
       (r.watchlist ? '<span class="pill pill-watch">watchlist</span>' : '') + '</div>' +
@@ -108,7 +122,7 @@
       kv('Farm cost', money(r.farm_cost_usd), r.farm_tx + ' tx · ' + r.farm_hours.toFixed(1) + ' h') +
       kv('Net value', money(r.net_value_usd), money(r.net_per_hour_usd) + ' per hour') +
       kv('Break-even', money(r.break_even_usd), 'fitted value at which the plan pays for itself') +
-      '</div>' +
+      '</div>' + wf +
       '<h3>Farm plan — ' + r.farm_steps.length + ' steps</h3><ol class="steps">' + steps + '</ol>';
     renderBoard();
     $('dep').value = r.capital_usd;
@@ -188,6 +202,51 @@
     });
   });
 
+  // Deep links for screenshots and sharing: ?shot=board | detail&slug=… |
+  // filter&verdict=…&sort=… | sandbox, or the same after a #.
+  // (Fragments alone blank the headless screenshot tool, so the query form
+  // is the one the screenshots use.)
+  function applyHash() {
+    var h = (location.hash || '').replace(/^#/, '');
+    var q = new URLSearchParams(location.search || '');
+    var kind = null;
+    var arg1 = null;
+    var arg2 = null;
+    if (q.get('shot')) {
+      kind = q.get('shot');
+      arg1 = q.get('slug') || q.get('verdict') || null;
+      arg2 = q.get('sort') || null;
+    } else if (h) {
+      var parts = h.split('/');
+      kind = parts[0];
+      arg1 = parts[1] || null;
+      arg2 = parts[2] || null;
+    }
+    if (!kind) return;
+    if (kind === 'detail' && arg1) {
+      select(decodeURIComponent(arg1));
+      var d = $('detail');
+      if (d && d.scrollIntoView) d.scrollIntoView();
+    } else if (kind === 'filter') {
+      if (arg1) $('verdict').value = decodeURIComponent(arg1);
+      if (arg2) {
+        sortKey = decodeURIComponent(arg2);
+        var sel = $('sort');
+        if (sel.querySelector('option[value="' + sortKey + '"]')) sel.value = sortKey;
+      }
+      renderBoard();
+      var b = $('board');
+      if (b && b.scrollIntoView) b.scrollIntoView();
+    } else if (kind === 'sandbox') {
+      var s = $('sandbox');
+      if (s && s.scrollIntoView) s.scrollIntoView();
+    } else if (kind === 'board') {
+      var bb = $('board');
+      if (bb && bb.scrollIntoView) bb.scrollIntoView();
+    }
+  }
+
   renderBoard();
   select(rows[0].slug);
+  applyHash();
 })();

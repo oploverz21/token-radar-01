@@ -96,6 +96,14 @@ function pageTokens(): Record<string, string> {
     __WALK_R2__: v[2]!.model_r2.toFixed(2),
     __WALK_STARTER__: v[2]!.starter_miss.toFixed(2),
     __WALK_N__: `${v[2]!.n_train} train / ${v[2]!.n_test} test`,
+    __CV_MISS__: v[3]!.model_miss.toFixed(2),
+    __CV_MED__: v[3]!.model_median_miss.toFixed(2),
+    __CV_R2__: v[3]!.model_r2.toFixed(2),
+    __CV_STARTER__: v[3]!.starter_miss.toFixed(2),
+    __REP_MISS__: v[4]!.model_miss.toFixed(2),
+    __REP_MED__: v[4]!.model_median_miss.toFixed(2),
+    __REP_R2__: v[4]!.model_r2.toFixed(2),
+    __REP_STARTER__: v[4]!.starter_miss.toFixed(2),
     __PLACEBO_ROWS__: placeboRows,
     __REJECTED_ROWS__: rejectedRows,
     __ODDS_GLOBAL__: `${(radar.odds.global_rate * 100).toFixed(1)}%`,
@@ -178,5 +186,6 @@ process.stdout.write(
   `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ${board.length} rows scored (${radar.verdicts.FARM} FARM / ${radar.verdicts.MARGINAL} MARGINAL / ${radar.verdicts.SKIP} SKIP)\n` +
     `token radar: value curve log10(mcap) = ${radar.model.intercept} + ${radar.model.slope} x log10(TVL) on ${radar.model.n_peers} priced peers, R2 ${radar.model.r2}\n` +
     `token radar: blind miss x${radar.validation[0]!.model_miss} / x${radar.validation[1]!.model_miss} (starter x${radar.validation[0]!.starter_miss} / x${radar.validation[1]!.starter_miss}), walk-forward x${radar.validation[2]!.model_miss} (starter x${radar.validation[2]!.starter_miss})\n` +
+    `token radar: 5-fold CV miss x${radar.validation[3]!.model_miss} (starter x${radar.validation[3]!.starter_miss}), repeated 80/20 x${radar.validation[4]!.model_miss} (starter x${radar.validation[4]!.starter_miss})\n` +
     `token radar: wrote ${join(out, 'board.json')}, ${join(out, 'data.js')}, ${join(out, 'dashboard')} (${dashFiles.length} files), ${join(out, 'screenshots')} (${shots.length} images) and ${join(out, 'dossier.json')}\n`,
 );
